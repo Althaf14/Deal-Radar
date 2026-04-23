@@ -9,104 +9,147 @@ import { Camera, X, Upload, CheckCircle } from 'lucide-react';
  * while allowing the client to fetch assets efficiently.
  */
 
-const ImageUpload = ({ onUploadSuccess, currentImage, type = "profile" }) => {
-    const [preview, setPreview] = useState(null);
+const ImageUpload = ({ onUploadSuccess, currentImage, type = "profile", multiple = false }) => {
+    const [previews, setPreviews] = useState([]);
     const [error, setError] = useState('');
-    const [loading, setLoading] = useState(false);
-    const [success, setSuccess] = useState(false);
+    const [uploading, setUploading] = useState(false);
+    const [uploadedPaths, setUploadedPaths] = useState(multiple ? [] : null);
     const fileInputRef = useRef(null);
 
     const backendUrl = "http://localhost:5000";
 
-    const handleFileChange = (e) => {
-        const file = e.target.files[0];
+    const handleFileChange = async (e) => {
+        const files = Array.from(e.target.files);
+        if (files.length === 0) return;
+
         setError('');
-        setSuccess(false);
+        setUploading(true);
 
-        if (!file) return;
-
-        // Validate type
-        const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png'];
-        if (!allowedTypes.includes(file.type)) {
-            setError('Please select a valid image (JPG, PNG)');
-            return;
-        }
-
-        // Validate size (5MB)
-        if (file.size > 5 * 1024 * 1024) {
-            setError('File size must be less than 5MB');
-            return;
-        }
-
-        // Create preview
-        const reader = new FileReader();
-        reader.onloadend = () => {
-            setPreview(reader.result);
-        };
-        reader.readAsDataURL(file);
-    };
-
-    const handleUpload = async () => {
-        const file = fileInputRef.current.files[0];
-        if (!file) return;
-
-        setLoading(true);
-        setError('');
+        const newPaths = [];
+        const newPreviews = [];
 
         try {
-            // Import dynamically to avoid circular dependencies if any
             const uploadService = (await import('../services/uploadService')).default;
 
-            let response;
-            if (type === "profile") response = await uploadService.uploadProfileImage(file);
-            else if (type === "shop") response = await uploadService.uploadShopImage(file);
-            else if (type === "deal") response = await uploadService.uploadDealImage(file);
+            for (const file of files) {
+                // Validate
+                const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png'];
+                if (!allowedTypes.includes(file.type)) {
+                    setError('Please select valid images (JPG, PNG)');
+                    continue;
+                }
+                if (file.size > 5 * 1024 * 1024) {
+                    setError('File size must be less than 5MB');
+                    continue;
+                }
 
-            setSuccess(true);
-            onUploadSuccess(response.filePath);
+                // Upload
+                let response;
+                if (type === "profile") response = await uploadService.uploadProfileImage(file);
+                else if (type === "shop") response = await uploadService.uploadShopImage(file);
+                else if (type === "deal") response = await uploadService.uploadDealImage(file);
+
+                if (response?.filePath) {
+                    newPaths.push(response.filePath);
+                    
+                    // Create preview
+                    const reader = new FileReader();
+                    const previewPromise = new Promise((resolve) => {
+                        reader.onloadend = () => resolve(reader.result);
+                        reader.readAsDataURL(file);
+                    });
+                    newPreviews.push(await previewPromise);
+                }
+            }
+
+            if (multiple) {
+                const updatedPaths = [...(Array.isArray(uploadedPaths) ? uploadedPaths : []), ...newPaths];
+                setUploadedPaths(updatedPaths);
+                setPreviews(prev => [...prev, ...newPreviews]);
+                onUploadSuccess(updatedPaths);
+            } else {
+                setUploadedPaths(newPaths[0]);
+                setPreviews([newPreviews[0]]);
+                onUploadSuccess(newPaths[0]);
+            }
         } catch (err) {
-            setError(err.response?.data?.message || 'Upload failed');
+            setError('Upload failed. Please try again.');
         } finally {
-            setLoading(false);
+            setUploading(false);
         }
     };
 
-    const containerStyle = {
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: '15px',
-        width: '100%'
+    const removeImage = (index) => {
+        if (!multiple) {
+            setPreviews([]);
+            setUploadedPaths(null);
+            onUploadSuccess('');
+            return;
+        }
+        const updatedPreviews = previews.filter((_, i) => i !== index);
+        const updatedPaths = uploadedPaths.filter((_, i) => i !== index);
+        setPreviews(updatedPreviews);
+        setUploadedPaths(updatedPaths);
+        onUploadSuccess(updatedPaths);
     };
-
-    const previewBoxStyle = {
-        width: type === "profile" ? "120px" : "100%",
-        height: type === "profile" ? "120px" : "200px",
-        borderRadius: type === "profile" ? "50%" : "16px",
-        background: 'rgba(255, 255, 255, 0.05)',
-        border: '2px dashed rgba(255, 255, 255, 0.1)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        cursor: 'pointer',
-        position: 'relative',
-        overflow: 'hidden'
-    };
-
-    const imgPath = preview || (currentImage ? `${backendUrl}${currentImage}` : null);
 
     return (
-        <div style={containerStyle}>
-            <div style={previewBoxStyle} onClick={() => fileInputRef.current.click()}>
-                {imgPath ? (
-                    <img src={imgPath} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                ) : (
-                    <Camera size={32} color="#64748b" />
-                )}
-                <div style={{ position: 'absolute', bottom: '0', background: 'rgba(0,0,0,0.5)', width: '100%', height: '30px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Upload size={14} color="white" />
-                </div>
+        <div style={{ width: '100%' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: multiple ? 'repeat(auto-fill, minmax(100px, 1fr))' : '1fr', gap: '12px' }}>
+                {previews.map((src, idx) => (
+                    <div key={idx} style={{ 
+                        position: 'relative', 
+                        aspectRatio: type === "profile" ? '1/1' : '16/9',
+                        borderRadius: type === "profile" ? '50%' : '12px',
+                        overflow: 'hidden',
+                        border: '2px solid #6366f1'
+                    }}>
+                        <img src={src} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        <button 
+                            type="button"
+                            onClick={() => removeImage(idx)}
+                            style={{ position: 'absolute', top: '5px', right: '5px', background: 'rgba(0,0,0,0.6)', border: 'none', borderRadius: '50%', width: '24px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'white' }}
+                        >
+                            <X size={14} />
+                        </button>
+                    </div>
+                ))}
+
+                {(!multiple && previews.length === 0) || multiple ? (
+                    <div 
+                        onClick={() => fileInputRef.current.click()}
+                        style={{ 
+                            aspectRatio: type === "profile" ? '1/1' : '16/9',
+                            borderRadius: type === "profile" ? '50%' : '12px',
+                            background: 'rgba(255, 255, 255, 0.05)',
+                            border: '2px dashed rgba(255, 255, 255, 0.1)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            color: '#94a3b8',
+                            gap: '8px'
+                        }}
+                    >
+                        {uploading ? (
+                            <div style={{ width: '20px', height: '20px', border: '2px solid #6366f1', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+                        ) : (
+                            <>
+                                <Camera size={24} />
+                                <span style={{ fontSize: '10px', textTransform: 'uppercase' }}>Add {multiple ? 'Photos' : 'Photo'}</span>
+                            </>
+                        )}
+                    </div>
+                ) : null}
             </div>
+
+            {currentImage && previews.length === 0 && !multiple && (
+                <div style={{ marginTop: '10px', textAlign: 'center' }}>
+                    <img src={`${backendUrl}${currentImage}`} alt="Current" style={{ width: '100px', height: '100px', borderRadius: type === "profile" ? '50%' : '12px', objectFit: 'cover' }} />
+                    <p style={{ fontSize: '11px', color: '#94a3b8', marginTop: '5px' }}>Current Image</p>
+                </div>
+            )}
 
             <input
                 type="file"
@@ -114,36 +157,14 @@ const ImageUpload = ({ onUploadSuccess, currentImage, type = "profile" }) => {
                 onChange={handleFileChange}
                 style={{ display: 'none' }}
                 accept="image/*"
+                multiple={multiple}
             />
 
-            {error && <p style={{ color: '#fb7185', fontSize: '13px' }}>{error}</p>}
-
-            {preview && !success && !loading && (
-                <button
-                    type="button"
-                    onClick={handleUpload}
-                    style={{
-                        background: '#6366f1',
-                        color: 'white',
-                        border: 'none',
-                        padding: '8px 16px',
-                        borderRadius: '10px',
-                        fontWeight: '600',
-                        cursor: 'pointer',
-                        fontSize: '14px'
-                    }}
-                >
-                    Confirm Upload
-                </button>
-            )}
-
-            {loading && <p style={{ color: '#6366f1', fontSize: '13px' }}>Uploading...</p>}
-
-            {success && (
-                <div style={{ color: '#4ade80', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                    <CheckCircle size={14} /> Uploaded Successfully
-                </div>
-            )}
+            {error && <p style={{ color: '#fb7185', fontSize: '12px', marginTop: '10px', textAlign: 'center' }}>{error}</p>}
+            
+            <style>{`
+                @keyframes spin { to { transform: rotate(360deg); } }
+            `}</style>
         </div>
     );
 };

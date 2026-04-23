@@ -3,9 +3,12 @@ import { useParams, Link } from 'react-router-dom';
 import shopService from '../services/shopService';
 import api from '../services/api';
 import trackingService from '../services/trackingService';
+import reviewService from '../services/reviewService';
+import { toast } from 'sonner';
 import { useAuth } from '../context/AuthContext';
 import { Store, Star, MapPin, Tag, ChevronLeft, Ticket, Image as ImageIcon } from 'lucide-react';
 import { getImageUrl } from '../config';
+import StarRating from '../components/StarRating';
 
 /**
  * ACADEMIC NOTE: Visual Consistency and User Engagement
@@ -23,13 +26,15 @@ const ShopDetails = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [address, setAddress] = useState('Loading location...');
+    const [reviews, setReviews] = useState([]);
+    const [newReview, setNewReview] = useState({ rating: 0, comment: '' });
     const trackRef = useRef(false);
 
     const isWishlisted = user?.wishlist?.some(item => (typeof item === 'string' ? item : item._id) === id);
 
     const toggleWishlist = async () => {
         if (!isAuthenticated) {
-            alert("Please login to save shops to your wishlist.");
+            toast.error("Please login to save shops to your wishlist.");
             return;
         }
 
@@ -55,6 +60,8 @@ const ShopDetails = () => {
             try {
                 const data = await shopService.getShopById(id);
                 setShop(data);
+                const reviewData = await reviewService.getShopReviews(id);
+                setReviews(reviewData);
             } catch (err) {
                 setError('Error retrieving shop data.');
             } finally {
@@ -69,6 +76,36 @@ const ShopDetails = () => {
                 .catch(err => console.error('Tracking issue', err));
         }
     }, [id, isAuthenticated]);
+
+    const handleReviewSubmit = async (e) => {
+        e.preventDefault();
+        if (!isAuthenticated) return toast.error("Please login to leave a review");
+        if (newReview.rating < 1) return toast.error("Please select a rating");
+        try {
+            await reviewService.addReview({ shopId: id, rating: newReview.rating, comment: newReview.comment });
+            const reviewData = await reviewService.getShopReviews(id);
+            setReviews(reviewData);
+            setNewReview({ rating: 0, comment: '' });
+            toast.success('Review submitted successfully!');
+        } catch (err) {
+            toast.error(err?.response?.data?.message || 'Error submitting review');
+        }
+    };
+
+    const handleClaimDeal = async (e, dealId) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isAuthenticated) {
+            toast.error("Please login to claim this deal.");
+            return;
+        }
+        try {
+            await trackingService.trackDealView(dealId);
+            toast.success("Deal Claimed! Visit the shop to use it.");
+        } catch (err) {
+            console.error("Tracking failed", err);
+        }
+    };
 
     // Reverse Geocoding to get address from coordinates
     useEffect(() => {
@@ -112,7 +149,7 @@ const ShopDetails = () => {
             <div className="glass" style={{ padding: '0', overflow: 'hidden', marginBottom: '40px', position: 'relative' }}>
                 <div style={{ width: '100%', height: '300px', background: '#1e293b' }}>
                     <img
-                        src={getImageUrl(shop.shopImage, 'SHOP')}
+                        src={getImageUrl(shop.shopImage, 'SHOP', shop.category)}
                         alt={shop.name}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     />
@@ -158,17 +195,21 @@ const ShopDetails = () => {
                         {shop.deals && shop.deals.length > 0 ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                                 {shop.deals.map((deal, idx) => (
-                                    <div key={idx} style={{
-                                        background: 'rgba(255, 255, 255, 0.03)',
-                                        padding: '24px',
-                                        borderRadius: '20px',
-                                        border: '1px solid rgba(255, 255, 255, 0.05)',
-                                        display: 'flex',
-                                        gap: '24px'
-                                    }}>
+                                    <Link to={`/deals/${deal._id}`} key={deal._id || idx} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
+                                        <div style={{
+                                            background: 'rgba(255, 255, 255, 0.03)',
+                                            padding: '24px',
+                                            borderRadius: '20px',
+                                            border: '1px solid rgba(255, 255, 255, 0.05)',
+                                            display: 'flex',
+                                            gap: '24px',
+                                            transition: 'transform 0.2s',
+                                        }}
+                                        onMouseOver={e => e.currentTarget.style.transform = 'translateY(-5px)'}
+                                        onMouseOut={e => e.currentTarget.style.transform = 'translateY(0)'}>
                                         <div style={{ width: '120px', height: '120px', borderRadius: '16px', overflow: 'hidden', background: '#1e293b' }}>
                                             <img
-                                                src={getImageUrl(deal.dealImage, 'DEAL')}
+                                                src={getImageUrl(deal.dealImage, 'DEAL', shop.category)}
                                                 alt={deal.title}
                                                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                                             />
@@ -181,12 +222,43 @@ const ShopDetails = () => {
                                                 </span>
                                             </div>
                                             <p style={{ color: '#94a3b8', marginBottom: '16px' }}>{deal.description || "Limited time offer. Hurry while stocks last!"}</p>
+                                            
+                                            <button 
+                                                onClick={(e) => handleClaimDeal(e, deal._id)}
+                                                style={{
+                                                    background: 'rgba(99, 102, 241, 0.1)',
+                                                    border: '1px solid rgba(99, 102, 241, 0.2)',
+                                                    color: '#818cf8',
+                                                    padding: '8px 16px',
+                                                    borderRadius: '10px',
+                                                    fontSize: '13px',
+                                                    fontWeight: '700',
+                                                    cursor: 'pointer',
+                                                    marginBottom: '16px',
+                                                    transition: 'all 0.2s',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: '6px'
+                                                }}
+                                                onMouseOver={e => {
+                                                    e.currentTarget.style.background = '#6366f1';
+                                                    e.currentTarget.style.color = 'white';
+                                                }}
+                                                onMouseOut={e => {
+                                                    e.currentTarget.style.background = 'rgba(99, 102, 241, 0.1)';
+                                                    e.currentTarget.style.color = '#818cf8';
+                                                }}
+                                            >
+                                                <Ticket size={14} /> Claim Deal
+                                            </button>
+
                                             <div style={{ display: 'flex', gap: '20px', fontSize: '13px', color: '#64748b' }}>
                                                 <span>Ends: {new Date(deal.endDate).toLocaleDateString()}</span>
                                             </div>
                                         </div>
                                     </div>
-                                ))}
+                                </Link>
+                            ))}
                             </div>
                         ) : (
                             <div style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '30px', borderRadius: '16px', textAlign: 'center', border: '1px dashed rgba(255, 255, 255, 0.1)' }}>
@@ -206,25 +278,101 @@ const ShopDetails = () => {
                                 <p style={{ margin: 0, fontSize: '13px', color: '#94a3b8', lineHeight: '1.4' }}>{address}</p>
                             </div>
                         </div>
-                        <button
-                            onClick={toggleWishlist}
-                            style={{
-                                width: '100%',
-                                padding: '14px',
-                                background: isWishlisted ? 'rgba(255, 255, 255, 0.1)' : 'linear-gradient(90deg, #6366f1, #a855f7)',
-                                color: 'white',
-                                border: isWishlisted ? '1px solid rgba(255,255,255,0.2)' : 'none',
-                                borderRadius: '12px',
-                                fontWeight: '700',
-                                cursor: 'pointer',
-                                boxShadow: isWishlisted ? 'none' : '0 4px 15px rgba(99, 102, 241, 0.3)',
-                                transition: 'all 0.2s'
-                            }}
-                        >
-                            {isWishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
-                        </button>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+                            <a
+                                href={`https://www.google.com/maps/dir/?api=1&destination=${shop.location.lat},${shop.location.lng}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                    width: '100%',
+                                    padding: '14px',
+                                    background: '#10b981',
+                                    color: 'white',
+                                    border: 'none',
+                                    borderRadius: '12px',
+                                    fontWeight: '700',
+                                    cursor: 'pointer',
+                                    boxShadow: '0 4px 15px rgba(16, 185, 129, 0.3)',
+                                    transition: 'all 0.2s',
+                                    textDecoration: 'none',
+                                    display: 'flex',
+                                    justifyContent: 'center',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                    boxSizing: 'border-box'
+                                }}
+                            >
+                                <MapPin size={18} /> Get Directions
+                            </a>
+                            <button
+                                onClick={toggleWishlist}
+                                style={{
+                                    width: '100%',
+                                    padding: '14px',
+                                    background: isWishlisted ? 'rgba(255, 255, 255, 0.1)' : 'linear-gradient(90deg, #6366f1, #a855f7)',
+                                    color: 'white',
+                                    border: isWishlisted ? '1px solid rgba(255,255,255,0.2)' : 'none',
+                                    borderRadius: '12px',
+                                    fontWeight: '700',
+                                    cursor: 'pointer',
+                                    boxShadow: isWishlisted ? 'none' : '0 4px 15px rgba(99, 102, 241, 0.3)',
+                                    transition: 'all 0.2s',
+                                    boxSizing: 'border-box'
+                                }}
+                            >
+                                {isWishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
+                            </button>
+                        </div>
                     </div>
                 </section>
+            </div>
+
+            {/* Reviews Section */}
+            <div className="glass" style={{ padding: '40px', marginTop: '40px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '32px' }}>
+                    <Star size={28} color="#fbbf24" fill="#fbbf24" />
+                    <h2 style={{ fontSize: '1.8rem', fontWeight: '700' }}>Customer Reviews</h2>
+                </div>
+
+                {isAuthenticated && (
+                    <form onSubmit={handleReviewSubmit} style={{ background: 'rgba(255, 255, 255, 0.05)', padding: '20px', borderRadius: '16px', marginBottom: '30px' }}>
+                        <h3 style={{ marginBottom: '15px' }}>Leave a Review</h3>
+                        <div style={{ marginBottom: '15px' }}>
+                            <StarRating 
+                                rating={newReview.rating} 
+                                setRating={(val) => setNewReview({ ...newReview, rating: val })} 
+                                interactive={true} 
+                                size={24}
+                            />
+                        </div>
+                        <textarea
+                            value={newReview.comment}
+                            onChange={(e) => setNewReview({ ...newReview, comment: e.target.value })}
+                            placeholder="Share your experience..."
+                            style={{ width: '100%', padding: '15px', borderRadius: '10px', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)', color: 'white', marginBottom: '15px', minHeight: '100px' }}
+                            required
+                        ></textarea>
+                        <button type="submit" style={{ padding: '10px 20px', background: '#6366f1', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>
+                            Submit Review
+                        </button>
+                    </form>
+                )}
+
+                {reviews.length > 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                        {reviews.map(review => (
+                            <div key={review._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '20px' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
+                                    <strong style={{ fontSize: '1.1rem' }}>{review.userId.name}</strong>
+                                    <StarRating rating={review.rating || 0} />
+                                </div>
+                                <p style={{ color: '#cbd5e1' }}>{review.comment}</p>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <p style={{ color: '#94a3b8' }}>No reviews yet. Be the first to share your experience!</p>
+                )}
             </div>
 
             <style>{`

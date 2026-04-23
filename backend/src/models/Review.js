@@ -12,6 +12,11 @@ const reviewSchema = new mongoose.Schema({
         ref: 'Shop',
         required: true,
     },
+    dealId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Deal',
+        required: false, // Optional, only if rating a specific deal
+    },
     rating: {
         type: Number,
         required: true,

@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import authService from '../services/authService';
+import { toast } from 'sonner';
 import ImageUpload from '../components/ImageUpload';
 import { UserPlus, Mail, Lock, User, MapPin, Navigation } from 'lucide-react';
+
+import { reverseGeocode } from '../utils/geocoding';
 
 const Register = () => {
     const [formData, setFormData] = useState({
@@ -14,6 +17,7 @@ const Register = () => {
         lng: '',
         profileImage: ''
     });
+    const [displayAddress, setDisplayAddress] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const [locating, setLocating] = useState(false);
@@ -33,18 +37,24 @@ const Register = () => {
 
         setLocating(true);
         navigator.geolocation.getCurrentPosition(
-            (position) => {
+            async (position) => {
+                const { latitude, longitude } = position.coords;
                 setFormData(prev => ({
                     ...prev,
-                    lat: position.coords.latitude.toFixed(6),
-                    lng: position.coords.longitude.toFixed(6)
+                    lat: latitude.toFixed(6),
+                    lng: longitude.toFixed(6)
                 }));
+                
+                // Fetch human-readable address
+                const address = await reverseGeocode(latitude, longitude);
+                setDisplayAddress(address);
+                
                 setLocating(false);
                 setError('');
             },
             (err) => {
                 console.error(err);
-                setError('Location access denied. Please enter coordinates manually for better recommendations.');
+                setError('Location access denied. Please allow location access for better recommendations.');
                 setLocating(false);
             }
         );
@@ -56,6 +66,13 @@ const Register = () => {
 
         if (!formData.name || !formData.email || !formData.password) {
             setError('Please fill in all required fields');
+            return;
+        }
+
+        // Strict Password Rule: min 6 chars, at least one special character
+        const passwordRegex = /^(?=.*[!@#$%^&*(),.?":{}|<>]).{6,}$/;
+        if (!passwordRegex.test(formData.password)) {
+            setError('Password must be at least 6 characters and include a special character (!@#$%^&* etc.)');
             return;
         }
 
@@ -74,7 +91,7 @@ const Register = () => {
         setLoading(true);
         try {
             await authService.register(submitData);
-            alert('Registration successful! Redirecting to login...');
+            toast.success('Registration successful! Redirecting to login...');
             navigate('/login');
         } catch (err) {
             setError(err.response?.data?.message || 'Registration failed. Please check your details.');
@@ -160,31 +177,25 @@ const Register = () => {
                             required
                             style={inputStyle}
                         />
+                        <p style={{ fontSize: '11px', color: '#64748b', marginTop: '6px', marginLeft: '4px' }}>
+                            Min 6 chars + at least one special character (!@# etc.)
+                        </p>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
-                        <div style={{ flex: 1, position: 'relative' }}>
-                            <MapPin style={{ ...iconStyle, left: '12px' }} size={16} />
-                            <input
-                                type="number"
-                                step="any"
-                                placeholder="Latitude"
-                                value={formData.lat}
-                                onChange={(e) => setFormData({ ...formData, lat: e.target.value })}
-                                style={{ ...inputStyle, paddingLeft: '38px' }}
-                            />
-                        </div>
-                        <div style={{ flex: 1, position: 'relative' }}>
-                            <MapPin style={{ ...iconStyle, left: '12px' }} size={16} />
-                            <input
-                                type="number"
-                                step="any"
-                                placeholder="Longitude"
-                                value={formData.lng}
-                                onChange={(e) => setFormData({ ...formData, lng: e.target.value })}
-                                style={{ ...inputStyle, paddingLeft: '38px' }}
-                            />
-                        </div>
+                    <div style={inputGroupStyle}>
+                        <MapPin style={iconStyle} size={18} />
+                        <input
+                            type="text"
+                            placeholder={locating ? "Fetching address..." : "Location Name"}
+                            value={displayAddress}
+                            readOnly
+                            style={{ 
+                                ...inputStyle, 
+                                cursor: 'not-allowed',
+                                color: displayAddress ? '#fff' : '#64748b',
+                                border: displayAddress ? '1px solid rgba(99, 102, 241, 0.3)' : '1px solid rgba(255, 255, 255, 0.1)'
+                            }}
+                        />
                     </div>
 
                     <button

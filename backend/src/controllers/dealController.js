@@ -4,9 +4,25 @@ const Shop = require('../models/Shop');
 // @desc    Create a new deal
 // @route   POST /api/deals
 // @access  Private (ShopOwner)
-const createDeal = async (req, res) => {
+    const createDeal = async (req, res) => {
     try {
-        const { shopId, title, description, discountPercentage, startDate, endDate, dealImage } = req.body;
+        const { shopId, title, description, discountPercentage, startDate, endDate, dealImage, dealImages, type, productName } = req.body;
+ 
+        // Force valid dates
+        if (!startDate || !endDate) {
+            return res.status(400).json({ message: 'Start and end dates are required' });
+        }
+ 
+        const start = new Date(startDate);
+        const end = new Date(endDate);
+ 
+        if (end <= start) {
+            return res.status(400).json({ message: 'End date must be strictly after start date' });
+        }
+ 
+        if (end < new Date()) {
+            return res.status(400).json({ message: 'End date cannot be in the past' });
+        }
 
         const deal = await Deal.create({
             shopId,
@@ -16,6 +32,9 @@ const createDeal = async (req, res) => {
             startDate,
             endDate,
             dealImage,
+            dealImages: dealImages || [],
+            type: type || 'shop',
+            productName,
             isActive: true,
         });
 
@@ -37,7 +56,7 @@ const getActiveDeals = async (req, res) => {
             isActive: true,
             endDate: { $gte: today }, // Only future expiration
             startDate: { $lte: today } // Started already
-        }).populate('shopId', 'name category rating location'); // Get shop details too
+        }).populate('shopId', 'name categories rating location'); // Get shop details too
 
         res.json(deals);
     } catch (error) {
@@ -50,7 +69,7 @@ const getActiveDeals = async (req, res) => {
 // @access  Public
 const getDealById = async (req, res) => {
     try {
-        const deal = await Deal.findById(req.params.id).populate('shopId', 'name category rating location');
+        const deal = await Deal.findById(req.params.id).populate('shopId', 'name categories rating location');
 
         if (deal) {
             // Increment views (Atomic update)
@@ -83,8 +102,7 @@ const getDealAnalytics = async (req, res) => {
         // 2. Find deals for these shops, sort by views descending
         const deals = await Deal.find({ shopId: { $in: shopIds } })
             .sort({ views: -1 })
-            .limit(3)
-            .select('title views startDate endDate');
+            .select('title views startDate endDate discountPercentage');
 
         res.json(deals);
     } catch (error) {

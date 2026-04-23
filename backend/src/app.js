@@ -27,6 +27,7 @@ app.use('/api/track', trackingRoutes);
 app.use('/api/recommendations', recommendationRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/reviews', require('./routes/reviewRoutes'));
 
 // Root Endpoint
 app.get('/', (req, res) => {

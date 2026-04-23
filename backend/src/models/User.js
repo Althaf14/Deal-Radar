@@ -38,6 +38,7 @@ const userSchema = new mongoose.Schema({
   },
   // Recommendation System Data
   viewedCategories: [{ type: String }], // Tracks categories user is interested in
+  searchedCategories: [{ type: String }], // Tracks categories user searched for
   viewedShops: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Shop' }], // Tracks distinct shops viewed
   wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Shop' }], // User's saved shops
   createdAt: {

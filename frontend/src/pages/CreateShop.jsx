@@ -8,7 +8,7 @@ import { Store, Tag, MapPin, Plus, ArrowLeft } from 'lucide-react';
 const CreateShop = () => {
     const [formData, setFormData] = useState({
         name: '',
-        category: '',
+        categories: [],
         location: { lat: '', lng: '' },
         shopImage: ''
     });
@@ -16,13 +16,31 @@ const CreateShop = () => {
     const [error, setError] = useState('');
     const navigate = useNavigate();
 
+    const CATEGORIES = [
+        "All", "Electronics", "Fashion", "Grocery", "Home Decor", 
+        "Health & Wellness", "Restaurant", "Food", "Services"
+    ];
+
+    const toggleCategory = (cat) => {
+        setFormData(prev => {
+            const current = prev.categories || [];
+            if (current.includes(cat)) {
+                return { ...prev, categories: current.filter(c => c !== cat) };
+            }
+            if (current.length >= 3) return prev; // Limit to 3
+            return { ...prev, categories: [...current, cat] };
+        });
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setLoading(true);
         setError('');
 
-        if (!formData.name || !formData.category || !formData.location.lat) {
-            setError('Missing required data: Please provide a name, category, and pin your location on the map.');
+        const categories = formData.categories || [];
+
+        if (!formData.name || categories.length === 0 || !formData.location.lat) {
+            setError('Missing required data: Please provide a name, at least one category, and pin your location.');
             setLoading(false);
             return;
         }
@@ -30,6 +48,7 @@ const CreateShop = () => {
         try {
             await shopService.createShop({
                 ...formData,
+                category: categories, // Send as array
                 location: {
                     lat: parseFloat(formData.location.lat),
                     lng: parseFloat(formData.location.lng)
@@ -69,20 +88,30 @@ const CreateShop = () => {
                         />
                     </div>
 
-                    <div style={{ marginBottom: '20px' }}>
-                        <label style={{ block: 'block', marginBottom: '8px', color: '#94a3b8' }}>Category</label>
-                        <select
-                            value={formData.category}
-                            onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                            style={{ width: '100%', padding: '12px', background: 'rgba(15, 23, 42, 0.5)', border: '1px solid rgba(255, 255, 255, 0.1)', borderRadius: '12px', color: 'white' }}
-                        >
-                            <option value="">Select Category</option>
-                            <option value="Electronics">Electronics</option>
-                            <option value="Fashion">Fashion</option>
-                            <option value="Grocery">Grocery</option>
-                            <option value="Home Decor">Home Decor</option>
-                            <option value="Health">Health & Wellness</option>
-                        </select>
+                    <div style={{ marginBottom: '24px' }}>
+                        <label style={{ display: 'block', marginBottom: '12px', color: '#94a3b8', fontSize: '14px' }}>Categories (Select up to 3)</label>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                            {CATEGORIES.map(cat => (
+                                <button
+                                    key={cat}
+                                    type="button"
+                                    onClick={() => toggleCategory(cat)}
+                                    style={{
+                                        padding: '8px 16px',
+                                        borderRadius: '20px',
+                                        fontSize: '13px',
+                                        fontWeight: '600',
+                                        cursor: 'pointer',
+                                        transition: 'all 0.2s',
+                                        background: formData.categories.includes(cat) ? 'rgba(99, 102, 241, 0.2)' : 'rgba(15, 23, 42, 0.5)',
+                                        border: `1px solid ${formData.categories.includes(cat) ? '#6366f1' : 'rgba(255, 255, 255, 0.1)'}`,
+                                        color: formData.categories.includes(cat) ? '#818cf8' : '#94a3b8'
+                                    }}
+                                >
+                                    {cat}
+                                </button>
+                            ))}
+                        </div>
                     </div>
 
                     <div style={{ marginBottom: '20px' }}>

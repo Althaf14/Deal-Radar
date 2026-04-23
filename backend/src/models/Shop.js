@@ -6,9 +6,9 @@ const shopSchema = new mongoose.Schema({
         type: String,
         required: true,
     },
-    category: {
-        type: String,
-        required: true, // e.g., 'Electronics', 'Fashion', 'Grocery'
+    categories: {
+        type: [String],
+        required: true, // e.g., ['Electronics', 'Home Decor']
     },
     rating: {
         type: Number,
@@ -43,5 +43,7 @@ const shopSchema = new mongoose.Schema({
         default: Date.now,
     },
 });
+
+shopSchema.index({ name: 'text', categories: 'text' });
 
 module.exports = mongoose.model('Shop', shopSchema);

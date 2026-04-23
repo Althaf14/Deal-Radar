@@ -29,7 +29,8 @@ const getRecommendations = async (req, res) => {
         const viewedCategories = user.viewedCategories;
 
         // Combine categories (Unique set)
-        const relevantCategories = [...new Set([...wishlistCategories, ...viewedCategories])];
+        const searchedCategories = user.searchedCategories || [];
+        const relevantCategories = [...new Set([...wishlistCategories, ...viewedCategories, ...searchedCategories])];
 
         // 2. Find Candidate Shops
         let shops = await Shop.find({
@@ -48,20 +49,8 @@ const getRecommendations = async (req, res) => {
                 shop.location.lng
             );
 
-            // Filter Rule: Distance <= 5km
-            if (distance > 5) continue;
-
-            // Filter Rule: Rating >= 3.5
-            if (shop.rating < 3.5) continue;
-
-            // Filter Rule: Not already viewed OR wishlisted (Strict suggestion mode)
-            const isViewed = user.viewedShops.some(id => id.toString() === shop._id.toString());
-            const isWishlisted = user.wishlist.some(id => id.toString() === shop._id.toString()); // Raw ID check from original user obj works best here if not populated, but we have populated one. 
-            // Note: userWithWishlist.wishlist contains objects, user.wishlist contains IDs (from first find). 
-            // Let's use user.wishlist which should still be IDs if we didn't overwrite 'user' variable or if Mongoose magic didn't mutate.
-            // Safest: check ID string match against loop variable
-
-            if (isViewed || isWishlisted) continue;
+            // Filter Rule: Distance <= 50km
+            if (distance > 50) continue;
 
             // 4. Attach Active Deal
             const activeDeal = await Deal.findOne({
@@ -78,13 +67,17 @@ const getRecommendations = async (req, res) => {
 
                 if (wishlistCategories.includes(shop.category)) {
                     reason = `Because you like ${shop.category}`;
-                    priorityScore = 3; // Highest priority
+                    priorityScore = 4; // Highest priority
+                } else if (searchedCategories.includes(shop.category)) {
+                    reason = "Based on your recent searches";
+                    priorityScore = 3;
                 } else if (viewedCategories.includes(shop.category)) {
                     reason = "Based on your viewing history";
                     priorityScore = 2;
                 }
 
                 recommended.push({
+                    shopId: shop._id, // Adding shopId here for links
                     shopName: shop.name,
                     category: shop.category,
                     rating: shop.rating,
@@ -94,6 +87,42 @@ const getRecommendations = async (req, res) => {
                     reason,
                     priorityScore
                 });
+            }
+        }
+
+        // 4.5 Fallback Logic: If no recommendations found from categories, recommend top rated local deals
+        if (recommended.length === 0) {
+            let allShops = await Shop.find({}).lean();
+            for (const shop of allShops) {
+                const distance = calculateDistance(
+                    user.location.lat,
+                    user.location.lng,
+                    shop.location.lat,
+                    shop.location.lng
+                );
+
+                if (distance > 100) continue; // expanded radius
+
+                const activeDeal = await Deal.findOne({
+                    shopId: shop._id,
+                    isActive: true,
+                    startDate: { $lte: new Date() },
+                    endDate: { $gte: new Date() }
+                }).select('title discountPercentage dealImage');
+
+                if (activeDeal) {
+                    recommended.push({
+                        shopId: shop._id, // Adding shopId here for links
+                        shopName: shop.name,
+                        category: shop.category,
+                        rating: shop.rating,
+                        distance: parseFloat(distance.toFixed(2)),
+                        shopImage: shop.shopImage,
+                        deal: activeDeal,
+                        reason: "Top Rated Nearby Deals",
+                        priorityScore: 0 // Lower priority than explicit matches
+                    });
+                }
             }
         }
 

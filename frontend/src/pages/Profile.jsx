@@ -1,9 +1,15 @@
 import React, { useState, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { getImageUrl } from '../config';
-import { User, Mail, Shield, Camera, Loader2, AlertCircle, MapPin, Trash2, Heart, Star, ArrowRight, Tag } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { 
+    User, Mail, Shield, Camera, Loader2, AlertCircle, 
+    MapPin, Trash2, Heart, Star, ArrowRight, Tag, Activity, HelpCircle 
+} from 'lucide-react';
+import { useConfirm } from '../context/ConfirmContext';
+import { toast } from 'sonner';
+import reviewService from '../services/reviewService';
 import { reverseGeocode } from '../utils/geocoding';
 import LocationPickerModal from '../components/LocationPickerModal';
 
@@ -19,12 +25,16 @@ import LocationPickerModal from '../components/LocationPickerModal';
 
 const Profile = () => {
     const { user, login } = useAuth();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const activeTab = searchParams.get('tab') || 'overview';
+    const confirm = useConfirm();
     const [uploading, setUploading] = useState(false);
     const [message, setMessage] = useState({ type: '', text: '' });
 
     // Location UI State
     const [displayAddress, setDisplayAddress] = useState('Fetching location...');
     const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
+    const [userReviews, setUserReviews] = useState([]);
 
     // Explicit loading state for initial mount (auth check)
     const [isInitialLoad, setIsInitialLoad] = useState(true);
@@ -38,6 +48,8 @@ const Profile = () => {
             try {
                 const res = await api.get('/auth/profile');
                 login(res.data); // Update global context with populated data
+                const reviews = await reviewService.getUserReviews();
+                setUserReviews(reviews);
             } catch (err) {
                 console.error("Failed to refresh profile", err);
             }
@@ -46,7 +58,6 @@ const Profile = () => {
             fetchLatestProfile();
         }
 
-        return () => clearTimeout(timer);
         return () => clearTimeout(timer);
     }, []);
 
@@ -136,8 +147,10 @@ const Profile = () => {
 
             // Sync with global auth context
             login(updatedProfileRes.data);
+            toast.success('Image updated successfully!');
             setMessage({ type: 'success', text: 'Image updated successfully!' });
         } catch (err) {
+            toast.error('Upload failed. Please try again.');
             setMessage({ type: 'error', text: 'Upload failed. Please try again.' });
         } finally {
             setUploading(false);
@@ -145,15 +158,24 @@ const Profile = () => {
     };
 
     const handleDeleteImage = async () => {
-        if (!window.confirm('Are you sure you want to remove your profile photo?')) return;
+        const confirmed = await confirm({
+            title: 'Remove Photo',
+            message: 'Are you sure you want to remove your profile photo?',
+            confirmText: 'Remove Photo',
+            type: 'danger'
+        });
+        if (!confirmed) return;
+
         setUploading(true);
         try {
             const updatedProfileRes = await api.put('/auth/profile', {
                 profileImage: ""
             });
             login(updatedProfileRes.data);
+            toast.success('Profile photo removed.');
             setMessage({ type: 'success', text: 'Profile photo removed.' });
         } catch (err) {
+            toast.error('Failed to remove photo.');
             setMessage({ type: 'error', text: 'Failed to remove photo.' });
         } finally {
             setUploading(false);
@@ -389,14 +411,6 @@ const Profile = () => {
                             </div>
                         </div>
 
-                        {/** 
-                         * ACADEMIC NOTE: Geographic UI and Cognitive Load
-                         * Visualizing the current coordinate point on a map (as opposed to just showing 
-                         * numeric lat/lng) provides "Real-World Correspondence". This allows users to 
-                         * verify their location against known landmarks, drastically improving input 
-                         * confidence and overall system usability.
-                         */}
-
                         <div style={{ marginTop: '20px' }}>
                             <div style={{ padding: '20px', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.05)', marginBottom: '20px' }}>
                                 <span style={{ display: 'block', fontSize: '11px', color: '#64748b', textTransform: 'uppercase', marginBottom: '8px', letterSpacing: '1px' }}>Current Address</span>
@@ -437,76 +451,131 @@ const Profile = () => {
                 onLocationSelect={handleLocationSelect}
             />
 
-            {/* SECTION 3: Wishlist */}
+            {/* SECTION 3: Wishlist Summary */}
             <div className="glass" style={{ marginTop: '30px', padding: '30px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '30px' }}>
-                    <div style={{ padding: '8px', background: 'rgba(244, 63, 94, 0.1)', borderRadius: '10px' }}>
-                        <Heart size={20} color="#f43f5e" />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <div style={{ padding: '8px', background: 'rgba(244, 63, 94, 0.1)', borderRadius: '10px' }}>
+                            <Heart size={20} color="#f43f5e" />
+                        </div>
+                        <div>
+                            <h3 style={{ fontSize: '1.2rem', fontWeight: '700' }}>My Wishlist</h3>
+                            <p style={{ color: '#94a3b8', fontSize: '13px' }}>Manage your {user?.wishlist?.length || 0} saved shops.</p>
+                        </div>
                     </div>
-                    <div>
-                        <h3 style={{ fontSize: '1.2rem', fontWeight: '700' }}>My Wishlist</h3>
-                        <p style={{ color: '#94a3b8', fontSize: '13px' }}>Shops you have saved for later.</p>
-                    </div>
+                    <Link to="/wishlist" style={{ 
+                        display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px', 
+                        background: 'rgba(244, 63, 94, 0.1)', color: '#f43f5e', 
+                        borderRadius: '10px', textDecoration: 'none', fontWeight: '600', fontSize: '14px' 
+                    }}>
+                        Open Wishlist <ArrowRight size={16} />
+                    </Link>
                 </div>
 
                 {user?.wishlist && user.wishlist.length > 0 ? (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '24px' }}>
-                        {user.wishlist.map(shop => (
-                            shop && shop._id ? ( // Check if shop object and ID exist (populated)
-                                <Link
-                                    to={`/shops/${shop._id}`}
-                                    key={shop._id}
-                                    style={{
-                                        background: 'rgba(255, 255, 255, 0.03)',
-                                        borderRadius: '16px',
-                                        overflow: 'hidden',
-                                        border: '1px solid rgba(255, 255, 255, 0.05)',
-                                        transition: 'transform 0.2s',
-                                        cursor: 'pointer',
-                                        textDecoration: 'none',
-                                        color: 'inherit',
-                                        display: 'block'
-                                    }}
-                                    className="hover:scale-105"
-                                >
-                                    <div style={{ width: '100%', height: '140px', background: '#1e293b', position: 'relative' }}>
-                                        <img
-                                            src={getImageUrl(shop.shopImage, 'SHOP')}
-                                            alt={shop.name}
-                                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                        />
-                                        <div style={{ position: 'absolute', top: '10px', right: '10px', background: 'rgba(251, 191, 36, 0.9)', padding: '4px 8px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '4px', backdropFilter: 'blur(4px)' }}>
-                                            <Star size={12} color="white" fill="white" />
-                                            <span style={{ color: 'white', fontWeight: '800', fontSize: '12px' }}>{shop.rating}</span>
-                                        </div>
+                    <div style={{ display: 'flex', gap: '12px', overflowX: 'auto', paddingBottom: '10px' }}>
+                        {user.wishlist.slice(0, 3).map(shop => (
+                            shop && (
+                                <div key={shop._id} style={{ 
+                                    minWidth: '200px', padding: '12px', background: 'rgba(255,255,255,0.03)', 
+                                    borderRadius: '12px', border: '1px solid rgba(255,255,255,0.05)' 
+                                }}>
+                                    <div style={{ fontWeight: '600', color: '#fff', fontSize: '14px', marginBottom: '4px' }}>{shop.name}</div>
+                                    <div style={{ color: '#94a3b8', fontSize: '12px' }}>{shop.category}</div>
+                                </div>
+                            )
+                        ))}
+                        {user.wishlist.length > 3 && (
+                            <div style={{ minWidth: '60px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>
+                                +{user.wishlist.length - 3}
+                            </div>
+                        )}
+                    </div>
+                ) : (
+                    <p style={{ color: '#94a3b8', fontSize: '14px', fontStyle: 'italic' }}>No shops saved yet.</p>
+                )}
+            </div>
+
+            {/* SECTION 4: Activity Log Summary */}
+            <div className="glass" style={{ 
+                marginTop: '30px', 
+                padding: '30px',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                transition: 'all 0.3s ease'
+            }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <div style={{ padding: '8px', background: 'rgba(99, 102, 241, 0.1)', borderRadius: '10px' }}>
+                            <Activity size={20} color="#6366f1" />
+                        </div>
+                        <div>
+                            <h3 style={{ fontSize: '1.2rem', fontWeight: '700' }}>Recent Activity</h3>
+                            <p style={{ color: '#94a3b8', fontSize: '13px' }}>Your latest reviews and ratings.</p>
+                        </div>
+                    </div>
+                    <Link to="/activity" style={{ 
+                        display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px', 
+                        background: 'rgba(99, 102, 241, 0.1)', color: '#818cf8', 
+                        borderRadius: '10px', textDecoration: 'none', fontWeight: '600', fontSize: '14px' 
+                    }}>
+                        Full History <ArrowRight size={16} />
+                    </Link>
+                </div>
+
+                {userReviews.length > 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+                        {userReviews.slice(0, 2).map(review => (
+                            <div key={review._id} style={{
+                                background: 'rgba(255, 255, 255, 0.03)', padding: '15px', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.05)'
+                            }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <div style={{ fontSize: '14px' }}>
+                                        <strong style={{ color: '#6366f1' }}>{review.shopId?.name || 'Unknown Shop'}</strong>
+                                        <p style={{ margin: '4px 0 0 0', color: '#cbd5e1' }}>"{review.comment}"</p>
                                     </div>
-                                    <div style={{ padding: '20px' }}>
-                                        <h4 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '8px' }}>{shop.name}</h4>
-                                        <div style={{ display: 'flex', gap: '8px', color: '#94a3b8', fontSize: '13px', marginBottom: '20px' }}>
-                                            <Tag size={14} /> {shop.category}
-                                        </div>
-                                        <div style={{
-                                            color: '#6366f1',
-                                            fontWeight: '600',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '6px',
-                                            fontSize: '14px'
-                                        }}>
-                                            View Shop <ArrowRight size={16} />
-                                        </div>
+                                    <div style={{ display: 'flex', gap: '2px' }}>
+                                        {[...Array(review.rating)].map((_, i) => <Star key={i} size={12} color="#fbbf24" fill="#fbbf24" />)}
                                     </div>
-                                </Link>
-                            ) : null
+                                </div>
+                            </div>
                         ))}
                     </div>
                 ) : (
-                    <div style={{ textAlign: 'center', padding: '40px', color: '#94a3b8', border: '1px dashed rgba(255,255,255,0.1)', borderRadius: '16px' }}>
-                        <p style={{ fontStyle: 'italic', marginBottom: '10px' }}>No shops in your wishlist yet.</p>
-                        <Link to="/shops" style={{ color: '#6366f1', fontSize: '14px' }}>Browse Shops</Link>
+                    <div style={{ textAlign: 'center', padding: '20px', color: '#94a3b8' }}>
+                        <p style={{ fontStyle: 'italic', fontSize: '14px' }}>No reviews yet.</p>
                     </div>
                 )}
             </div>
+
+            {/* SECTION 5: Help & Support (Conditional) */}
+            {activeTab === 'help' && (
+                <div className="glass" style={{ marginTop: '30px', padding: '30px', background: 'rgba(99, 102, 241, 0.05)', border: '1px solid rgba(99, 102, 241, 0.2)' }} id="help">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' }}>
+                        <HelpCircle size={28} color="#6366f1" />
+                        <h2 style={{ fontSize: '1.8rem', fontWeight: '700' }}>Help & Support</h2>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '20px' }}>
+                        <div style={{ padding: '30px', background: 'rgba(255,255,255,0.03)', borderRadius: '12px' }}>
+                            <h4 style={{ color: '#fff', marginBottom: '20px', fontSize: '1.2rem' }}>Frequently Asked Questions</h4>
+                            <ul style={{ color: '#94a3b8', fontSize: '15px', listStyle: 'none', padding: 0 }}>
+                                <li style={{ marginBottom: '16px', display: 'flex', gap: '10px' }}>
+                                    <span style={{ color: '#6366f1', fontWeight: 'bold' }}>Q:</span>
+                                    <span><strong>How do I claim a deal?</strong> - Just show the deal to the shop owner at checkout.</span>
+                                </li>
+                                <li style={{ marginBottom: '16px', display: 'flex', gap: '10px' }}>
+                                    <span style={{ color: '#6366f1', fontWeight: 'bold' }}>Q:</span>
+                                    <span><strong>Is it free?</strong> - Yes, DealRadar is free for all customers!</span>
+                                </li>
+                                <li style={{ marginBottom: '16px', display: 'flex', gap: '10px' }}>
+                                    <span style={{ color: '#6366f1', fontWeight: 'bold' }}>Q:</span>
+                                    <span><strong>How do I report a fake deal?</strong> - Use the report button on the shop's page.</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <style>{`
                 @keyframes spin { to { transform: rotate(360deg); } }

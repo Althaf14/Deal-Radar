@@ -10,6 +10,10 @@ dotenv.config({ path: './.env' });
 
 const seedData = async () => {
     try {
+        // Apply DNS patch for Windows querySrv bug
+        const dns = require('dns');
+        dns.setServers(['8.8.8.8', '8.8.4.4']);
+
         // 1. Connect to Database
         await mongoose.connect(process.env.MONGODB_URI);
         console.log('MongoDB Connected for seeding...');
@@ -48,7 +52,7 @@ const seedData = async () => {
         const shops = await Shop.insertMany([
             {
                 name: 'Tech Haven',
-                category: 'Electronics',
+                categories: ['Electronics', 'Services'],
                 rating: 4.8,
                 location: { lat: 9.9382, lng: 76.2673 },
                 ownerId: ownerId,
@@ -56,7 +60,7 @@ const seedData = async () => {
             },
             {
                 name: 'Fashion Hub',
-                category: 'Fashion',
+                categories: ['Fashion'],
                 rating: 4.5,
                 location: { lat: 9.9402, lng: 76.2703 },
                 ownerId: ownerId,
@@ -64,7 +68,7 @@ const seedData = async () => {
             },
             {
                 name: 'Green Grocers',
-                category: 'Grocery',
+                categories: ['Grocery', 'Food'],
                 rating: 4.2,
                 location: { lat: 9.9352, lng: 76.2653 },
                 ownerId: ownerId,

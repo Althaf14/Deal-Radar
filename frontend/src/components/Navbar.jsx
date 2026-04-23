@@ -1,17 +1,21 @@
-import React from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Radar, Store, LogIn, UserPlus, LogOut, Home as HomeIcon, UserCircle } from 'lucide-react';
+import { 
+    Radar, Store, LogIn, UserPlus, LogOut, Home as HomeIcon, 
+    UserCircle, ShieldCheck, Heart, Activity, HelpCircle, Ticket
+} from 'lucide-react';
 
 const Navbar = () => {
     const { isAuthenticated, user, logout } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
+    const [searchParams] = useSearchParams();
 
     // ACADEMIC NOTE: RBAC in Navigation
     // We conditionally render links based on the user's role.
     // This reduces cognitive load for customers and provides a dedicated workspace for business owners.
     const isShopOwner = user?.role === 'shop';
+    const isAdmin = user?.role === 'admin';
 
     const handleLogout = () => {
         logout();
@@ -48,16 +52,22 @@ const Navbar = () => {
         alignItems: 'center',
     };
 
-    const getLinkStyle = (path) => ({
-        color: location.pathname === path ? '#22d3ee' : '#cbd5e1',
-        textDecoration: 'none',
-        fontSize: '15px',
-        fontWeight: '500',
-        display: 'flex',
-        alignItems: 'center',
-        gap: '6px',
-        position: 'relative',
-    });
+    const getLinkStyle = (path) => {
+        const isActive = path.includes('?') 
+            ? (location.pathname + location.search) === path
+            : location.pathname === path;
+            
+        return {
+            color: isActive ? '#22d3ee' : '#cbd5e1',
+            textDecoration: 'none',
+            fontSize: '15px',
+            fontWeight: '500',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            transition: 'color 0.2s',
+        };
+    };
 
     return (
         <nav style={navStyle} className="glass">
@@ -67,18 +77,39 @@ const Navbar = () => {
             </Link>
 
             <div style={linkGroupStyle}>
-                <Link to="/" style={getLinkStyle('/')}>
-                    <HomeIcon size={18} /> Home
-                </Link>
-                <Link to="/shops" style={getLinkStyle('/shops')}>
-                    <Store size={18} /> Shops
-                </Link>
+                {isAuthenticated && (
+                    <>
+                        <Link to="/" style={getLinkStyle('/')}>
+                            <HomeIcon size={18} /> Home
+                        </Link>
+                        <Link to="/shops" style={getLinkStyle('/shops')}>
+                            <Ticket size={18} /> Offers
+                        </Link>
+                        
+                        {/* Only show customer features to non-business users */}
+                        {!isShopOwner && !isAdmin && (
+                            <>
+                                <Link to="/wishlist" style={getLinkStyle('/wishlist')}>
+                                    <Heart size={18} /> Wishlist
+                                </Link>
+                                <Link to="/activity" style={getLinkStyle('/activity')}>
+                                    <Activity size={18} /> Activity
+                                </Link>
+                            </>
+                        )}
+                    </>
+                )}
 
                 {isAuthenticated ? (
                     <>
                         {isShopOwner && (
                             <Link to="/shop-dashboard" style={getLinkStyle('/shop-dashboard')}>
-                                <Radar size={18} /> Dashboard
+                                <Store size={18} /> Dashboard
+                            </Link>
+                        )}
+                        {isAdmin && (
+                            <Link to="/admin" style={getLinkStyle('/admin')}>
+                                <ShieldCheck size={18} /> Admin Panel
                             </Link>
                         )}
                         <Link to="/profile" style={getLinkStyle('/profile')}>

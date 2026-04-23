@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
+import { toast } from 'sonner';
 import 'leaflet/dist/leaflet.css';
 
 /**
@@ -33,7 +34,7 @@ const LocationPicker = ({ onLocationSelect, defaultCenter = [9.9312, 76.2673] })
      */
     const detectLocation = () => {
         if (!navigator.geolocation) {
-            alert("Geolocation is not supported by your browser");
+            toast.error("Geolocation is not supported by your browser");
             return;
         }
 
@@ -49,7 +50,7 @@ const LocationPicker = ({ onLocationSelect, defaultCenter = [9.9312, 76.2673] })
             },
             (err) => {
                 console.error(err);
-                alert("Location permission denied. Please select manually on the map.");
+                toast.error("Location permission denied. Please select manually on the map.");
             },
             { enableHighAccuracy: true }
         );

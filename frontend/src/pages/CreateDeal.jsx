@@ -12,7 +12,9 @@ const CreateDeal = () => {
         discountPercentage: '',
         startDate: '',
         endDate: '',
-        dealImage: ''
+        dealImage: '',
+        type: 'shop',
+        productName: ''
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -22,6 +24,12 @@ const CreateDeal = () => {
         e.preventDefault();
         setLoading(true);
         setError('');
+
+        if (new Date(formData.endDate) <= new Date(formData.startDate)) {
+            setError('The end date must be after the start date.');
+            setLoading(false);
+            return;
+        }
 
         try {
             await api.post('/deals', { ...formData, shopId });
@@ -33,8 +41,12 @@ const CreateDeal = () => {
         }
     };
 
-    const handleImageSuccess = (path) => {
-        setFormData(prev => ({ ...prev, dealImage: path }));
+    const handleImageSuccess = (paths) => {
+        setFormData(prev => ({ 
+            ...prev, 
+            dealImages: paths,
+            dealImage: paths.length > 0 ? paths[0] : '' 
+        }));
     };
 
     return (
@@ -48,20 +60,66 @@ const CreateDeal = () => {
 
             <form onSubmit={handleSubmit} style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '30px' }}>
                 <div className="glass" style={{ padding: '30px' }}>
+                    <div style={{ marginBottom: '24px' }}>
+                        <label style={{ display: 'block', marginBottom: '12px', color: '#94a3b8', fontSize: '14px', textTransform: 'uppercase', letterSpacing: '1px' }}>Offer Type</label>
+                        <div style={{ display: 'flex', gap: '15px' }}>
+                            <button 
+                                type="button"
+                                onClick={() => setFormData({ ...formData, type: 'shop', productName: '' })}
+                                style={{ 
+                                    flex: 1, padding: '12px', borderRadius: '12px', border: '1px solid',
+                                    background: formData.type === 'shop' ? 'rgba(99, 102, 241, 0.2)' : 'rgba(15, 23, 42, 0.5)',
+                                    borderColor: formData.type === 'shop' ? '#6366f1' : 'rgba(255, 255, 255, 0.1)',
+                                    color: formData.type === 'shop' ? 'white' : '#94a3b8',
+                                    cursor: 'pointer', fontWeight: '600', transition: 'all 0.2s'
+                                }}
+                            >
+                                Store-wide Offer
+                            </button>
+                            <button 
+                                type="button"
+                                onClick={() => setFormData({ ...formData, type: 'product' })}
+                                style={{ 
+                                    flex: 1, padding: '12px', borderRadius: '12px', border: '1px solid',
+                                    background: formData.type === 'product' ? 'rgba(34, 211, 238, 0.2)' : 'rgba(15, 23, 42, 0.5)',
+                                    borderColor: formData.type === 'product' ? '#22d3ee' : 'rgba(255, 255, 255, 0.1)',
+                                    color: formData.type === 'product' ? 'white' : '#94a3b8',
+                                    cursor: 'pointer', fontWeight: '600', transition: 'all 0.2s'
+                                }}
+                            >
+                                Product Deal
+                            </button>
+                        </div>
+                    </div>
+
+                    {formData.type === 'product' && (
+                        <div style={{ marginBottom: '20px' }} className="animate-in">
+                            <label style={{ display: 'block', marginBottom: '8px', color: '#22d3ee', fontWeight: '600' }}>Product Name</label>
+                            <input
+                                type="text"
+                                value={formData.productName}
+                                onChange={(e) => setFormData({ ...formData, productName: e.target.value })}
+                                placeholder="e.g. iPhone 15 Pro"
+                                style={{ width: '100%', padding: '12px', background: 'rgba(34, 211, 238, 0.05)', border: '1px solid rgba(34, 211, 238, 0.2)', borderRadius: '12px', color: 'white' }}
+                                required={formData.type === 'product'}
+                            />
+                        </div>
+                    )}
+
                     <div style={{ marginBottom: '20px' }}>
-                        <label style={{ display: 'block', marginBottom: '8px', color: '#94a3b8' }}>Deal Title</label>
+                        <label style={{ display: 'block', marginBottom: '8px', color: '#94a3b8' }}>Deal Title / Heading</label>
                         <input
                             type="text"
                             value={formData.title}
                             onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                            placeholder="e.g. Summer Bonanza"
+                            placeholder={formData.type === 'shop' ? "e.g. Weekend Clearance" : "e.g. 10% Off on Electronics"}
                             style={{ width: '100%', padding: '12px', background: 'rgba(15, 23, 42, 0.5)', border: '1px solid rgba(255, 255, 255, 0.1)', borderRadius: '12px', color: 'white' }}
                             required
                         />
                     </div>
 
                     <div style={{ marginBottom: '20px' }}>
-                        <label style={{ block: 'block', marginBottom: '8px', color: '#94a3b8' }}>Discount (%)</label>
+                        <label style={{ display: 'block', marginBottom: '8px', color: '#94a3b8' }}>Discount (%)</label>
                         <div style={{ position: 'relative' }}>
                             <input
                                 type="number"
@@ -77,7 +135,7 @@ const CreateDeal = () => {
 
                     <div style={{ display: 'flex', gap: '15px', marginBottom: '20px' }}>
                         <div style={{ flex: 1 }}>
-                            <label style={{ block: 'block', marginBottom: '8px', color: '#94a3b8' }}>Start Date</label>
+                            <label style={{ display: 'block', marginBottom: '8px', color: '#94a3b8' }}>Start Date</label>
                             <input
                                 type="date"
                                 value={formData.startDate}
@@ -87,7 +145,7 @@ const CreateDeal = () => {
                             />
                         </div>
                         <div style={{ flex: 1 }}>
-                            <label style={{ block: 'block', marginBottom: '8px', color: '#94a3b8' }}>End Date</label>
+                            <label style={{ display: 'block', marginBottom: '8px', color: '#94a3b8' }}>End Date</label>
                             <input
                                 type="date"
                                 value={formData.endDate}
@@ -99,7 +157,7 @@ const CreateDeal = () => {
                     </div>
 
                     <div style={{ marginBottom: '20px' }}>
-                        <label style={{ block: 'block', marginBottom: '8px', color: '#94a3b8' }}>Description</label>
+                        <label style={{ display: 'block', marginBottom: '8px', color: '#94a3b8' }}>Description</label>
                         <textarea
                             value={formData.description}
                             onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -111,8 +169,8 @@ const CreateDeal = () => {
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
                     <div className="glass" style={{ padding: '30px' }}>
-                        <h3 style={{ marginBottom: '20px', fontSize: '1.1rem' }}>Promo Image</h3>
-                        <ImageUpload type="deal" onUploadSuccess={handleImageSuccess} />
+                        <h3 style={{ marginBottom: '20px', fontSize: '1.1rem' }}>Promo Images</h3>
+                        <ImageUpload type="deal" onUploadSuccess={handleImageSuccess} multiple={true} />
                     </div>
 
                     {error && <p style={{ color: '#fb7185', background: 'rgba(251, 113, 133, 0.1)', padding: '12px', borderRadius: '10px', textAlign: 'center' }}>{error}</p>}

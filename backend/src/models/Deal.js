@@ -40,8 +40,30 @@ const dealSchema = new mongoose.Schema({
         type: String,
         required: false
     },
+    dealImages: {
+        type: [String],
+        default: []
+    },
+    // Track deal category (Shop-wide vs Specific Product)
+    type: {
+        type: String,
+        enum: ['shop', 'product'],
+        default: 'shop'
+    },
+    productName: {
+        type: String,
+        required: function() { return this.type === 'product'; }
+    },
     // Track user engagement
     views: {
+        type: Number,
+        default: 0
+    },
+    rating: {
+        type: Number,
+        default: 0
+    },
+    numReviews: {
         type: Number,
         default: 0
     }

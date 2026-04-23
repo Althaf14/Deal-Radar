@@ -1,10 +1,11 @@
 const express = require('express');
 const router = express.Router();
-const { createShop, getShopById, getShops, updateShop, getShopDashboard } = require('../controllers/shopController');
+const { createShop, getShopById, getShops, updateShop, getShopDashboard, exportShopAnalytics } = require('../controllers/shopController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 
-// Dashboard route - Must be defined BEFORE /:id to avoid conflict
+// Dashboard routes - Must be defined BEFORE /:id to avoid conflict
 router.get('/dashboard', protect, authorize('shop'), getShopDashboard);
+router.get('/export', protect, authorize('shop'), exportShopAnalytics);
 
 router.post('/', protect, createShop);
 router.get('/', getShops);
